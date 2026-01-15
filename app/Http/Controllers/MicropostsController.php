@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+use App\Models\Micropost;
+
+class MicropostsController extends Controller
+{
+    public function index()
+    {
+        $data = [];
+        if(\Auth::check()) {
+            $user = \Auth::user();
+
+            $microposts = $user->microposts()->orderBy('created_at', 'desc')->paginate(10);
+            $data = [
+                'user' => $user,
+                'microposts' => $microposts,
+            ];
+        }
+        return view('dashboard',$data);
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'content' => 'required|max:255',
+        ]);
+
+        $request->user()->microposts()->create([
+            'content' => $request->content,
+        ]);
+
+        return back();
+    }
+
+    public function destroy(string $id)
+    {
+        // idの値で投稿を検索して取得
+        $micropost = Micropost::findOrFail($id);
+        
+        // 認証済みユーザー（閲覧者）がその投稿の所有者である場合は投稿を削除
+        if (\Auth::id() === $micropost->user_id) {
+            $micropost->delete();
+            return back()
+                ->with('success','Delete Successful');
+        }
+
+        // 前のURLへリダイレクトさせる
+        return back()
+            ->with('Delete Failed');
+    }
+
+    public function show($id)
+    {
+        // idの値でユーザーを検索して取得
+        $user = User::findOrFail($id);
+        
+        // 関係するモデルの件数をロード
+        $user->loadRelationshipCounts();
+        
+        // ユーザーの投稿一覧を作成日時の降順で取得
+        $microposts = $user->microposts()->orderBy('created_at', 'desc')->paginate(10);
+
+        // ユーザー詳細ビューでそれを表示
+        return view('users.show', [
+            'user' => $user,
+            'microposts' => $microposts
+        ]);
+    }
+}
